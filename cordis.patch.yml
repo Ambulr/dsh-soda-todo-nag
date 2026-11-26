@@ -1,6 +1,6 @@
 - insert:
     - id: todo-nag
-      name: 'soda-dsh-todo-nag'
+      name: 'dsh-soda-todo-nag'
       config:
         enabled: true
         # 本轮连续多少次工具调用还没建过 todo 列表 → 提醒建表

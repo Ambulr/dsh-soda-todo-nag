@@ -1,4 +1,4 @@
-# soda-dsh-todo-nag
+# dsh-soda-todo-nag
 
 DeepSeek Harness 的 **todo 纪律守卫**。
 
@@ -54,13 +54,13 @@ DeepSeek Harness 的 **todo 纪律守卫**。
 从 npm：
 
 ```bash
-dsh plugin --profile <profile> add soda-dsh-todo-nag
+dsh plugin --profile <profile> add dsh-soda-todo-nag
 ```
 
 从 GitHub（想固定提交时）：
 
 ```bash
-dsh plugin --profile <profile> add "git+https://github.com/Ambulr/soda-dsh-todo-nag.git#<commit>"
+dsh plugin --profile <profile> add "git+https://github.com/Ambulr/dsh-soda-todo-nag.git#<commit>"
 ```
 
 或者用 agent 的 `plugin_manager`：
@@ -78,7 +78,7 @@ plugin_manager(action="install_bundle", target="<包目录绝对路径>")
 ```yaml
 - insert:
     - id: todo-nag
-      name: 'soda-dsh-todo-nag'
+      name: 'dsh-soda-todo-nag'
       config:
         enabled: true
         minCallsBeforeCreate: 6
@@ -120,7 +120,7 @@ mock ctx/session 覆盖：阈值触发、节流、全完成不提醒、跨轮重
 ## 作者其他项目
 
 - [soda-memory-seed](https://github.com/Ambulr/soda-memory-seed) —— 给 AI 代理的记忆框架（文本 + git + 亲手判断）
-- [soda-dsh-authoring](https://github.com/Ambulr/soda-dsh-authoring) —— DSH skill / 插件制作手册
+- [dsh-soda-authoring](https://github.com/Ambulr/dsh-soda-authoring) —— DSH skill / 插件制作手册
 
 ## License
 
