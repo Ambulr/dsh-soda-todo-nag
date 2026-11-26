@@ -1,5 +1,5 @@
 {
-  "name": "dsh-todo-nag",
+  "name": "soda-dsh-todo-nag",
   "version": "1.0.0",
   "type": "module",
   "description": "DSH todo 纪律守卫：模型连续偏离 todo 列表时，在工具结果后注入一条提醒（建表 / 更新 / 收尾）",

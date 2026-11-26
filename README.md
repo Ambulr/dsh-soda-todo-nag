@@ -1,4 +1,4 @@
-# dsh-todo-nag
+# soda-dsh-todo-nag
 
 DeepSeek Harness 的 **todo 纪律守卫**。
 
@@ -54,13 +54,13 @@ DeepSeek Harness 的 **todo 纪律守卫**。
 从 npm：
 
 ```bash
-dsh plugin --profile <profile> add dsh-todo-nag
+dsh plugin --profile <profile> add soda-dsh-todo-nag
 ```
 
 从 GitHub（想固定提交时）：
 
 ```bash
-dsh plugin --profile <profile> add "git+https://github.com/Ambulr/dsh-todo-nag.git#<commit>"
+dsh plugin --profile <profile> add "git+https://github.com/Ambulr/soda-dsh-todo-nag.git#<commit>"
 ```
 
 或者用 agent 的 `plugin_manager`：
@@ -78,7 +78,7 @@ plugin_manager(action="install_bundle", target="<包目录绝对路径>")
 ```yaml
 - insert:
     - id: todo-nag
-      name: 'dsh-todo-nag'
+      name: 'soda-dsh-todo-nag'
       config:
         enabled: true
         minCallsBeforeCreate: 6
@@ -116,6 +116,11 @@ mock ctx/session 覆盖：阈值触发、节流、全完成不提醒、跨轮重
 - **`agent.session.events` 不存在。** Session 的真实事件日志是 `session.log`（append-only 数组），公开读法是 `session.snapshotEvents()`（带弃用标记）。初版写成 `session.events` → `Array.isArray` 恒为 false → `summarizeTurn` 永远返回 null → **一次都没提醒过**（插件已经 active、包计数也 +1，光看加载状态完全看不出来）。
 - **注入的消息必须带 `id` + `role`。** DSH 的 followup → inbox → `session.append` 全程原样落盘、不做规范化补齐；少一个字段就是「服务端 422」或「会话被判 corrupt」。本插件用 `randomUUID()` 补全。
 - **不要在 `post-execute` 里抛错。** 异常一律 catch 后原样放行下游，否则一个提醒插件能挡住整条工具链。
+
+## 作者其他项目
+
+- [soda-memory-seed](https://github.com/Ambulr/soda-memory-seed) —— 给 AI 代理的记忆框架（文本 + git + 亲手判断）
+- [soda-dsh-authoring](https://github.com/Ambulr/soda-dsh-authoring) —— DSH skill / 插件制作手册
 
 ## License
 
