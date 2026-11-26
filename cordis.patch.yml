@@ -1,0 +1,17 @@
+- insert:
+    - id: todo-nag
+      name: 'dsh-todo-nag'
+      config:
+        enabled: true
+        # 本轮连续多少次工具调用还没建过 todo 列表 → 提醒建表
+        minCallsBeforeCreate: 6
+        # 已建列表，但连续多少次调用没更新 → 提醒更新状态
+        minCallsBeforeUpdate: 3
+        # 同一轮内两次提醒之间至少隔多少次工具调用
+        repeatEvery: 5
+        # 每轮最多提醒几次（防止刷屏；收尾提醒不占这个配额）
+        maxPerTurn: 2
+        # 距上次写表多少次调用后弹「收尾提醒」
+        minCallsBeforeFinish: 2
+        # 是否只提醒主 agent（跳过 subagent）
+        onlyMainAgent: true
