@@ -1,86 +1,87 @@
 # dsh-soda-todo-nag
 
-DeepSeek Harness 的 **todo 纪律守卫**。
+**English** | [中文](README.zh.md)
 
-模型在多步任务里会一路干下去、忘了更新 todo 列表 —— 规则写在 AGENTS.md 里也有用，因为规则是静态的、埋在长文档里，**动作发生的那一刻它不看**。这个插件就在那一刻提醒它。
+A **todo-discipline guard** for DeepSeek Harness.
 
-## 为什么需要它
+Models working through a multi-step task keep going and forget to update the todo list. Putting the rule in AGENTS.md does not fix it: a rule is static, it sits in a long document, and **it is not looked at at the moment the action happens**. This plugin reminds the model at exactly that moment.
 
-装这个插件之前，扫了一遍自己 11-13 之前的全部会话（工具调用 >10 次的 **41 场**）：
+## Why it exists
 
-**28 场（68%）一次都没调用过 `todo_write`。** 调用过的 13 场，平均每场 18 次。
+Before building this, I scanned every one of my own sessions before 2026-11-13 with more than 10 tool calls (**41 sessions**):
 
-几个例子：
+**28 of them (68%) never called `todo_write` once.** In the 13 that did, the average was 18 calls per session.
 
-| 会话 | 工具调用 | `todo_write` 次数 |
+A few examples:
+
+| Session | Tool calls | `todo_write` calls |
 |---|---|---|
 | A | 311 | **0** |
 | B | 418 | **0** |
 | C | 703 | **0** |
-| D | 267 | 4（之后连续 42 次调用没再更新） |
-| E | 113 | 5（maxGap 24） |
+| D | 267 | 4 (then 42 consecutive calls without an update) |
+| E | 113 | 5 (maxGap 24) |
 
-用了的也会隔 20–40 次工具调用才更新一次。
+Even the sessions that used it often went 20–40 tool calls between updates.
 
-> 数字口径：扫 `~/.dsh/sessions` + 归档库里的 `session.v4.jsonl.zstd`，逐帧解压后统计 `tool/call` 事件，`todo_write` 按工具名计。想知道自己是多少，同一个文件里能复算。
+> How the numbers were produced: scan `~/.dsh/sessions` and the archive's `session.v4.jsonl.zstd`, decompress every frame, count `tool/call` events, and count `todo_write` by tool name. You can recompute the same way against your own sessions.
 
-结论：**得在动作发生的那一刻提醒，不能只靠文档。**
+Conclusion: **the reminder has to fire at the moment of action; documentation alone loses.**
 
-## 怎么工作
+## How it works
 
-和官方 `@deepseek-ai/dsh-repeat-tool-reminder` 同一套机制：
+Same mechanism as the official `@deepseek-ai/dsh-repeat-tool-reminder`:
 
-- 监听 `tools/post-execute` waterfall
-- 通过返回值的 `additionalContexts` 注入一条归属明确的 synthetic `user/message`
-  （`source.kind = 'todo-nag'`, `form = 'notice'`）
-- **绝不阻止或改写工具调用**，只追加提醒
-- 判定完全基于会话事件（`agent.session.log`），不维护自增计数 —— 会话恢复 / 插件热重载后能直接重建状态
+- listens on the `tools/post-execute` waterfall
+- injects one clearly-attributed synthetic `user/message` through the return value's `additionalContexts` (`source.kind = 'todo-nag'`, `form = 'notice'`)
+- **never blocks or rewrites a tool call** — it only appends a reminder
+- decides purely from session events (`agent.session.log`), with no self-incrementing counter — state can be rebuilt after a session resume or a plugin hot reload
 
-三类提醒：
+Three kinds of reminders:
 
-1. **建表提醒**：本轮连续 `minCallsBeforeCreate`（默认 6）次工具调用还没有任何 todo 列表 → 提醒先建表。如果上一轮有未完成的列表，会把旧列表贴出来让它重建。
-2. **更新提醒**：已建列表，但连续 `minCallsBeforeUpdate`（默认 3）次调用没更新，且还有未完成项 → 列出未完成项，要求立刻标 `completed` / `in_progress`。
-3. **收尾提醒**：已建列表、还有未完成项、距上次写表 `minCallsBeforeFinish`（默认 2）次调用 → 弹一条【todo 收尾】，**优先于前两种、每轮最多一次、不占 `maxPerTurn` 配额**。
+1. **Create a list** — this turn has had `minCallsBeforeCreate` (default 6) tool calls and there is still no todo list → remind the model to create one. If the previous turn left an unfinished list, the old list is quoted so it can be rebuilt.
+2. **Update the list** — a list exists, but `minCallsBeforeUpdate` (default 3) calls went by without an update and items are still unfinished → list the unfinished items and ask for `completed` / `in_progress` now.
+3. **Close the list** — a list exists, items are unfinished, and `minCallsBeforeFinish` (default 2) calls have passed since the last write → post a 【todo 收尾】 notice. It takes priority over the other two, fires at most once per turn, and does not count against `maxPerTurn`.
 
-### 为什么要第 3 类（这个插件最核心的一段）
+### Why the third kind exists (the core of this plugin)
 
-前两类都挂在**工具结果**后面弹。而模型漏标的典型现场是：
+The first two fire **after a tool result**. The typical moment where a model forgets to close its list looks like this:
 
 ```
-最后一步做完（工具调用返回）→ 直接写最终回答
+last step finishes (tool result comes back) → final answer is written
 ```
 
-**那一步之后没有工具调用了**，前两类天然抓不到 —— 这不是调阈值能解决的，是位置问题。
+**There is no tool call after that step**, so the first two kinds can never catch it. This is not a threshold problem; it is a position problem.
 
-判断「这一步是不是最后一步」在插件里**做不到**（停在哪是模型决定的，插件只看得到已经发生的事件），所以：条件放宽（2 次调用就提醒）、频率收紧（每轮 1 次）、文案写成「快结束就先关表，还在干就无视」。
+A plugin **cannot** know "this is the last step" (where to stop is the model's decision; the plugin only sees events that already happened), so: loosen the condition (2 calls is enough), tighten the frequency (once per turn), and word it as "about to finish → close the list; still working → ignore this".
 
-**宁可多一条，不要漏最后一步。**
+**One spare reminder is better than a missed final step.**
 
-## 安装
+## Install
 
-从 npm：
+From npm:
 
 ```bash
 dsh plugin --profile <profile> add dsh-soda-todo-nag
 ```
 
-从 GitHub（想固定提交时）：
+From GitHub (when you want to pin a commit):
 
 ```bash
 dsh plugin --profile <profile> add "git+https://github.com/Ambulr/dsh-soda-todo-nag.git#<commit>"
 ```
 
-或者用 agent 的 `plugin_manager`：
+Or through the agent's `plugin_manager`:
 
 ```
-plugin_manager(action="install_bundle", target="<包目录绝对路径>")
+plugin_manager(action="install_bundle", target="<absolute path of the package directory>")
 ```
 
-桌面版也可以走 设置 → 插件 → 添加插件。
+On the desktop client you can also use Settings → Plugins → Add plugin.
 
-## 配置
+## Configuration
 
-`cordis.patch.yml`（包内自带，profile 里可覆盖）：
+`cordis.patch.yml` ships with the package (a profile can override it):
 
 ```yaml
 - insert:
@@ -96,38 +97,38 @@ plugin_manager(action="install_bundle", target="<包目录绝对路径>")
         onlyMainAgent: true
 ```
 
-| 字段 | 默认 | 含义 |
+| Field | Default | Meaning |
 |---|---|---|
-| `enabled` | `true` | 总开关 |
-| `minCallsBeforeCreate` | `6` | 没列表时，连续多少次调用后提醒建表 |
-| `minCallsBeforeUpdate` | `3` | 有列表时，连续多少次调用未更新就提醒 |
-| `repeatEvery` | `5` | 两次常规提醒之间的最小调用间隔 |
-| `maxPerTurn` | `2` | 每轮最多几次常规提醒（收尾提醒不占） |
-| `minCallsBeforeFinish` | `2` | 距上次写表多少次调用弹收尾提醒 |
-| `onlyMainAgent` | `true` | 跳过 subagent（它们有自己的列表） |
+| `enabled` | `true` | Master switch |
+| `minCallsBeforeCreate` | `6` | Calls without any list before reminding to create one |
+| `minCallsBeforeUpdate` | `3` | Calls without an update before reminding again |
+| `repeatEvery` | `5` | Minimum calls between two regular reminders |
+| `maxPerTurn` | `2` | Max regular reminders per turn (the close-list one does not count) |
+| `minCallsBeforeFinish` | `2` | Calls since the last list write before the close-list reminder |
+| `onlyMainAgent` | `true` | Skip subagents (they have their own lists) |
 
-## 自测
+## Self-test
 
 ```bash
 node test.mjs
 ```
 
-mock ctx/session 覆盖：阈值触发、节流、全完成不提醒、跨轮重建、subagent 跳过、异常放行。输出 `ALL PASS` 才算过。
+The mock ctx/session covers: threshold firing, throttling, no reminder when everything is done, rebuild across turns, subagent skip, and letting errors pass through. It only counts as passing when it prints `ALL PASS`.
 
-## 调试
+## Debugging
 
-默认不产生 IO。要抓判定过程：在系统临时目录（或 `DSH_TODO_NAG_DEBUG_DIR` 指定的目录）建一个空文件 `todo-nag-debug.on`，插件就会把每步判定写进同目录的 `todo-nag-debug.log`。删掉开关文件即停。
+By default it produces no IO. To capture the decision process, create an empty file named `todo-nag-debug.on` in the system temp directory (or the directory given by `DSH_TODO_NAG_DEBUG_DIR`); the plugin then writes each decision to `todo-nag-debug.log` in the same directory. Delete the switch file to stop.
 
-## 坑（都是真的）
+## Pitfalls (all of these are real)
 
-- **`agent.session.events` 不存在。** Session 的真实事件日志是 `session.log`（append-only 数组），公开读法是 `session.snapshotEvents()`（带弃用标记）。初版写成 `session.events` → `Array.isArray` 恒为 false → `summarizeTurn` 永远返回 null → **一次都没提醒过**（插件已经 active、包计数也 +1，光看加载状态完全看不出来）。
-- **注入的消息必须带 `id` + `role`。** DSH 的 followup → inbox → `session.append` 全程原样落盘、不做规范化补齐；少一个字段就是「服务端 422」或「会话被判 corrupt」。本插件用 `randomUUID()` 补全。
-- **不要在 `post-execute` 里抛错。** 异常一律 catch 后原样放行下游，否则一个提醒插件能挡住整条工具链。
+- **`agent.session.events` does not exist.** The real session event log is `session.log` (an append-only array); the public read is `session.snapshotEvents()` (marked deprecated). The first version used `session.events` → `Array.isArray` was always false → `summarizeTurn` always returned null → **it never reminded at all** (the plugin was active and the package count went up, so the load state looked perfectly healthy).
+- **Injected messages must carry `id` + `role`.** DSH's followup → inbox → `session.append` path writes everything through verbatim and normalises nothing; a missing field means "server 422" or a session judged corrupt. This plugin fills both with `randomUUID()`.
+- **Never throw inside `post-execute`.** Every error is caught and passed downstream untouched; otherwise a reminder plugin can take out the whole tool chain.
 
-## 作者其他项目
+## Other projects by the author
 
-- [soda-memory-seed](https://github.com/Ambulr/soda-memory-seed) —— 给 AI 代理的记忆框架（文本 + git + 亲手判断）
-- [dsh-soda-authoring](https://github.com/Ambulr/dsh-soda-authoring) —— DSH skill / 插件制作手册
+- [soda-memory-seed](https://github.com/Ambulr/soda-memory-seed) — a memory framework for AI agents (text + git + hands-on judgement)
+- [dsh-soda-authoring](https://github.com/Ambulr/dsh-soda-authoring) — a handbook for writing DSH skills and plugins
 
 ## License
 
