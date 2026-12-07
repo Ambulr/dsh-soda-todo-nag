@@ -149,7 +149,7 @@ function reminderText(decision) {
   check('重建提醒带旧列表', Boolean(text && text.includes('老任务2')), true);
 }
 
-// 7) 每轮最多 2 次提醒
+// 7) 每轮最多 1 次常规提醒（2026-12-07 从 2 降频）
 {
   const events = buildEvents({ turnCalls: 30 });
   const ctx = makeCtx();
@@ -164,7 +164,7 @@ function reminderText(decision) {
     const d = await handler({ name: 'read', arguments: {}, agent }, null, next);
     if (d?.additionalContexts?.length) count += 1;
   }
-  check('每轮提醒上限 2 次', count, 2);
+  check('每轮常规提醒上限 1 次', count, 1);
 }
 
 // 8) subagent 被跳过
@@ -240,6 +240,35 @@ function reminderText(decision) {
     if (t && t.includes('【todo 收尾】')) finishCount += 1;
   }
   check('收尾提醒每轮上限 1 次', finishCount, 1);
+}
+
+// 15) goal active 时常规更新提醒降频（阈值 ×2）
+{
+  const todos = [{ content: 'A', status: 'in_progress' }];
+  const mk = (goalPhase) => {
+    const evs = buildEvents({ turnCalls: 3, todos, todosAt: 0 });
+    if (goalPhase) evs.splice(1, 0, { seq: 900, type: 'goal/change', data: { goal: { phase: goalPhase } } });
+    return evs;
+  };
+  const runAll = async (evs) => {
+    const ctx = makeCtx();
+    apply(ctx, {});
+    const handler = ctx.handlers['tools/post-execute'];
+    const agent = makeAgent(evs);
+    let seq = 5000;
+    let updates = 0;
+    for (let i = 0; i < 8; i += 1) {
+      evs.push({ seq: seq++, type: 'tool/call', data: { name: 'read' } });
+      const d = await handler({ name: 'read', arguments: {}, agent }, null, next);
+      const t = reminderText(d);
+      if (t && t.includes('【todo 检查】') && !t.includes('【todo 收尾】')) updates += 1;
+    }
+    return updates;
+  };
+  const normal = await runAll(mk(null));
+  const goal = await runAll(mk('active'));
+  check('普通轮 8 次推进会出现常规更新提醒', normal >= 1, true);
+  check('goal 轮 8 次推进不催常规更新', goal, 0);
 }
 
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);

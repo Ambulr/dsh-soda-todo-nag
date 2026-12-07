@@ -1,17 +1,17 @@
 - insert:
     - id: todo-nag
-      name: 'dsh-soda-todo-nag'
+      name: '@local/todo-nag'
       config:
         enabled: true
         # 本轮连续多少次工具调用还没建过 todo 列表 → 提醒建表
         minCallsBeforeCreate: 6
-        # 已建列表，但连续多少次调用没更新 → 提醒更新状态
-        minCallsBeforeUpdate: 3
-        # 同一轮内两次提醒之间至少隔多少次工具调用
-        repeatEvery: 5
-        # 每轮最多提醒几次（防止刷屏；收尾提醒不占这个配额）
-        maxPerTurn: 2
-        # 距上次写表多少次调用后弹「收尾提醒」
-        minCallsBeforeFinish: 2
+        # 已建列表，但连续多少次调用没更新 → 提醒更新状态（2026-12-07 从 3 升到 6：降频，别再催成循环）
+        minCallsBeforeUpdate: 6
+        # 同一轮内两次提醒之间至少隔多少次工具调用（2026-12-07 从 5 升到 8）
+        repeatEvery: 8
+        # 每轮最多提醒几次（防止刷屏；2026-12-07 从 2 降到 1）
+        maxPerTurn: 1
+        # goal 轮降频倍数：目标 active 时，更新阈值与重复间隔都乘这个数
+        goalRoundFactor: 2
         # 是否只提醒主 agent（跳过 subagent）
         onlyMainAgent: true

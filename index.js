@@ -37,14 +37,20 @@ function dbg(message) {
 const DEFAULTS = {
   enabled: true,
   minCallsBeforeCreate: 6,
-  minCallsBeforeUpdate: 3,
-  repeatEvery: 5,
-  maxPerTurn: 2,
+  // 2026-12-07 降频：3 → 6。普通轮次每 3 次调用就催一次，会把模型催成
+  // 「执行。→ 提醒 → 执行。」的循环（session-5b2b8cb9 turn 93 里 todo_write 写了 11 次，
+  // 表早就不动了）。收尾提醒（minCallsBeforeFinish=2）不受影响，最后一步照样兜。
+  minCallsBeforeUpdate: 6,
+  repeatEvery: 8,
+  maxPerTurn: 1,
   // 收尾提醒的阈值。2026-11-25：定 2 —— 只要「上次写表之后又干了 2 次活、表里还有没完成的」，
-  // 就在这一次工具结果后面提醒一次。这比常规提醒（minCallsBeforeUpdate=3）更早，专门抢在
+  // 就在这一次工具结果后面提醒一次。这比常规提醒（minCallsBeforeUpdate=6）更早，专门抢在
   // 「最后一步做完、还剩一步就要开始写最终回答」那个窗口。
   minCallsBeforeFinish: 2,
   onlyMainAgent: true,
+  // goal 轮降频倍数：目标处于 active 时，更新阈值和重复间隔都乘这个数。
+  // 理由：goal 自动继续轮里模型本来就无新信息、容易被提醒推着原地转，少催一点。
+  goalRoundFactor: 2,
 };
 
 /** 自己不参与计数（todo_write 会重置状态；ask_user_question 不算推进）。 */
@@ -95,6 +101,7 @@ function normalize(config) {
     maxPerTurn: num(raw.maxPerTurn, DEFAULTS.maxPerTurn),
     minCallsBeforeFinish: num(raw.minCallsBeforeFinish, DEFAULTS.minCallsBeforeFinish),
     onlyMainAgent: raw.onlyMainAgent !== false,
+    goalRoundFactor: num(raw.goalRoundFactor, DEFAULTS.goalRoundFactor),
   };
 }
 
@@ -150,9 +157,13 @@ function maybeRemind(cfg, states, exec) {
     st.finishNudged = true;
   }
 
-  // —— 常规提醒：受 maxPerTurn / repeatEvery 节流（和收尾提醒配额独立）
+  // —— 常规提醒：受 maxPerTurn / repeatEvery 节流（和收尾提醒配额独立）。
+  // goal 轮把阈值和间隔都放大，别把模型催成「催→做→再催」的循环。
+  const goalFactor = summary.goalActive ? cfg.goalRoundFactor : 1;
+  const repeatEvery = cfg.repeatEvery * goalFactor;
+  const minCallsBeforeUpdate = cfg.minCallsBeforeUpdate * goalFactor;
   const throttled = st.nudges >= cfg.maxPerTurn
-    || summary.toolCalls - st.lastNudgeAt < cfg.repeatEvery;
+    || summary.toolCalls - st.lastNudgeAt < repeatEvery;
   if (!text && !throttled) {
     if (!summary.hasWrite) {
       // 本轮还没写过列表。上一轮留下的未完成列表仍然算数，提醒重建。
@@ -162,7 +173,7 @@ function maybeRemind(cfg, states, exec) {
           : createText(summary.toolCalls);
         label = 'todo 建表提醒';
       }
-    } else if (open.length > 0 && summary.toolCallsSinceWrite >= cfg.minCallsBeforeUpdate) {
+    } else if (open.length > 0 && summary.toolCallsSinceWrite >= minCallsBeforeUpdate) {
       text = updateText(open, summary.toolCallsSinceWrite, summary.list);
       label = 'todo 更新提醒';
     }
@@ -252,7 +263,23 @@ function summarizeTurn(session) {
     }
   }
 
-  return { turnKey, toolCalls, toolCallsSinceWrite, hasWrite, list, prevList };
+  return { turnKey, toolCalls, toolCallsSinceWrite, hasWrite, list, prevList, goalActive: goalIsActive(events) };
+}
+
+/**
+ * 最近的 goal 是否 active —— 只服务「goal 轮降频」。
+ * 倒扫到最近一条带 phase 的 goal/change 为止；扫不到就当没有目标（普通轮）。
+ * 不按 turn 截断：goal 往往是上一轮创建、本轮继续的，本轮内没有 goal/change。
+ */
+function goalIsActive(events) {
+  const floor = Math.max(0, events.length - SCAN_WINDOW);
+  for (let i = events.length - 1; i >= floor; i -= 1) {
+    const event = events[i];
+    if (event && event.type === 'goal/change' && event.data?.goal?.phase) {
+      return event.data.goal.phase === 'active';
+    }
+  }
+  return false;
 }
 
 function isSubagent(agent) {

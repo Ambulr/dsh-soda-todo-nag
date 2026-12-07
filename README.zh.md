@@ -41,7 +41,7 @@ DeepSeek Harness 的 **todo 纪律守卫**。
 三类提醒：
 
 1. **建表提醒**：本轮连续 `minCallsBeforeCreate`（默认 6）次工具调用还没有任何 todo 列表 → 提醒先建表。如果上一轮有未完成的列表，会把旧列表贴出来让它重建。
-2. **更新提醒**：已建列表，但连续 `minCallsBeforeUpdate`（默认 3）次调用没更新，且还有未完成项 → 列出未完成项，要求立刻标 `completed` / `in_progress`。
+2. **更新提醒**：已建列表，但连续 `minCallsBeforeUpdate`（默认 6）次调用没更新，且还有未完成项 → 列出未完成项，要求立刻标 `completed` / `in_progress`。
 3. **收尾提醒**：已建列表、还有未完成项、距上次写表 `minCallsBeforeFinish`（默认 2）次调用 → 弹一条【todo 收尾】，**优先于前两种、每轮最多一次、不占 `maxPerTurn` 配额**。
 
 ### 为什么要第 3 类（这个插件最核心的一段）
@@ -91,10 +91,11 @@ plugin_manager(action="install_bundle", target="<包目录绝对路径>")
       config:
         enabled: true
         minCallsBeforeCreate: 6
-        minCallsBeforeUpdate: 3
-        repeatEvery: 5
-        maxPerTurn: 2
+        minCallsBeforeUpdate: 6
+        repeatEvery: 8
+        maxPerTurn: 1
         minCallsBeforeFinish: 2
+        goalRoundFactor: 2
         onlyMainAgent: true
 ```
 
@@ -102,10 +103,11 @@ plugin_manager(action="install_bundle", target="<包目录绝对路径>")
 |---|---|---|
 | `enabled` | `true` | 总开关 |
 | `minCallsBeforeCreate` | `6` | 没列表时，连续多少次调用后提醒建表 |
-| `minCallsBeforeUpdate` | `3` | 有列表时，连续多少次调用未更新就提醒 |
-| `repeatEvery` | `5` | 两次常规提醒之间的最小调用间隔 |
-| `maxPerTurn` | `2` | 每轮最多几次常规提醒（收尾提醒不占） |
+| `minCallsBeforeUpdate` | `6` | 有列表时，连续多少次调用未更新就提醒 |
+| `repeatEvery` | `8` | 两次常规提醒之间的最小调用间隔 |
+| `maxPerTurn` | `1` | 每轮最多几次常规提醒（收尾提醒不占） |
 | `minCallsBeforeFinish` | `2` | 距上次写表多少次调用弹收尾提醒 |
+| `goalRoundFactor` | `2` | goal 处于 `active` 时，更新阈值与间隔乘这个倍数（goal 轮没有新信息，催得越勤越容易原地转） |
 | `onlyMainAgent` | `true` | 跳过 subagent（它们有自己的列表） |
 
 ## 自测

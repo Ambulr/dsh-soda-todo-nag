@@ -40,7 +40,7 @@ Same mechanism as the official `@deepseek-ai/dsh-repeat-tool-reminder`:
 Three kinds of reminders:
 
 1. **Create a list** — this turn has had `minCallsBeforeCreate` (default 6) tool calls and there is still no todo list → remind the model to create one. If the previous turn left an unfinished list, the old list is quoted so it can be rebuilt.
-2. **Update the list** — a list exists, but `minCallsBeforeUpdate` (default 3) calls went by without an update and items are still unfinished → list the unfinished items and ask for `completed` / `in_progress` now.
+2. **Update the list** — a list exists, but `minCallsBeforeUpdate` (default 6) calls went by without an update and items are still unfinished → list the unfinished items and ask for `completed` / `in_progress` now.
 3. **Close the list** — a list exists, items are unfinished, and `minCallsBeforeFinish` (default 2) calls have passed since the last write → post a 【todo 收尾】 notice. It takes priority over the other two, fires at most once per turn, and does not count against `maxPerTurn`.
 
 ### Why the third kind exists (the core of this plugin)
@@ -90,10 +90,11 @@ On the desktop client you can also use Settings → Plugins → Add plugin.
       config:
         enabled: true
         minCallsBeforeCreate: 6
-        minCallsBeforeUpdate: 3
-        repeatEvery: 5
-        maxPerTurn: 2
+        minCallsBeforeUpdate: 6
+        repeatEvery: 8
+        maxPerTurn: 1
         minCallsBeforeFinish: 2
+        goalRoundFactor: 2
         onlyMainAgent: true
 ```
 
@@ -101,10 +102,11 @@ On the desktop client you can also use Settings → Plugins → Add plugin.
 |---|---|---|
 | `enabled` | `true` | Master switch |
 | `minCallsBeforeCreate` | `6` | Calls without any list before reminding to create one |
-| `minCallsBeforeUpdate` | `3` | Calls without an update before reminding again |
-| `repeatEvery` | `5` | Minimum calls between two regular reminders |
-| `maxPerTurn` | `2` | Max regular reminders per turn (the close-list one does not count) |
+| `minCallsBeforeUpdate` | `6` | Calls without an update before reminding again |
+| `repeatEvery` | `8` | Minimum calls between two regular reminders |
+| `maxPerTurn` | `1` | Max regular reminders per turn (the close-list one does not count) |
 | `minCallsBeforeFinish` | `2` | Calls since the last list write before the close-list reminder |
+| `goalRoundFactor` | `2` | Multiplier for `minCallsBeforeUpdate` / `repeatEvery` while a goal is `active` (goal rounds have no new information, so nudging harder only makes the model spin) |
 | `onlyMainAgent` | `true` | Skip subagents (they have their own lists) |
 
 ## Self-test
