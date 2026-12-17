@@ -271,5 +271,21 @@ function reminderText(decision) {
   check('goal 轮 8 次推进不催常规更新', goal, 0);
 }
 
+// 16) 2026-12-17：子代理真字段（DSH 真实 Agent 没有 parent/depth）
+{
+  const events = buildEvents({ turnCalls: 6 });
+  const subAgent = { id: 'agent-sub', session: { id: 's-sub', log: events, header: { origin: 'subagent', delegationDepth: 1, parentSession: 'agent-1' } } };
+  const ctx = makeCtx();
+  apply(ctx, {});
+  const handler = ctx.handlers['tools/post-execute'];
+  const d = await handler({ name: 'read', arguments: {}, agent: subAgent }, null, next);
+  check('真字段子代理不提醒', reminderText(d), null);
+}
+// 17) 2026-12-17：maxPerTurn=0 可关掉常规提醒（原来 0 被回落到默认 1）
+{
+  const { decision } = await run(buildEvents({ turnCalls: 8 }), { maxPerTurn: 0 });
+  check('maxPerTurn=0 关闭常规提醒', reminderText(decision), null);
+}
+
 console.log(failures === 0 ? '\nALL PASS' : `\n${failures} FAILED`);
 process.exit(failures === 0 ? 0 : 1);

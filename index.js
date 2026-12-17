@@ -93,12 +93,15 @@ function normalize(config) {
   const raw = { ...DEFAULTS, ...(config || {}) };
   const num = (value, fallback) =>
     Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : fallback;
+  // 2026-12-17：maxPerTurn 允许 0（= 关掉常规提醒），原来 0 被当非法回落成默认 1
+  const nonNeg = (value, fallback) =>
+    Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : fallback;
   return {
     enabled: raw.enabled !== false,
     minCallsBeforeCreate: num(raw.minCallsBeforeCreate, DEFAULTS.minCallsBeforeCreate),
     minCallsBeforeUpdate: num(raw.minCallsBeforeUpdate, DEFAULTS.minCallsBeforeUpdate),
     repeatEvery: num(raw.repeatEvery, DEFAULTS.repeatEvery),
-    maxPerTurn: num(raw.maxPerTurn, DEFAULTS.maxPerTurn),
+    maxPerTurn: nonNeg(raw.maxPerTurn, DEFAULTS.maxPerTurn),
     minCallsBeforeFinish: num(raw.minCallsBeforeFinish, DEFAULTS.minCallsBeforeFinish),
     onlyMainAgent: raw.onlyMainAgent !== false,
     goalRoundFactor: num(raw.goalRoundFactor, DEFAULTS.goalRoundFactor),
@@ -284,6 +287,16 @@ function goalIsActive(events) {
 
 function isSubagent(agent) {
   try {
+    if (!agent) return false;
+    // 2026-12-17 修（H1）：DSH 真实 Agent 没有 parent/depth。子代理看 header 的
+    // origin / parentSession / delegationDepth，或 options.subagentDepth（dsh-subagent 同口径）。
+    const h = agent.session?.header || agent.session || {};
+    if (h.origin === 'subagent') return true;
+    if (h.parentSession != null || h.parentSessionId != null) return true;
+    const dh = Number(h.delegationDepth ?? 0);
+    if (Number.isFinite(dh) && dh > 0) return true;
+    const od = Number(agent.options?.subagentDepth ?? 0);
+    if (Number.isFinite(od) && od > 0) return true;
     if (agent.parent != null) return true;
     if (typeof agent.depth === 'number' && agent.depth > 0) return true;
     if (typeof agent.delegationDepth === 'number' && agent.delegationDepth > 0) return true;
