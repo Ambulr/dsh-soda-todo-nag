@@ -224,7 +224,6 @@ function summarizeTurn(session) {
   const events = readEvents(session);
   if (!events) return null;
   const tail = events.length;
-  const floor = Math.max(0, tail - SCAN_WINDOW);
 
   let toolCalls = 0;
   let toolCallsSinceWrite = 0;
@@ -232,17 +231,23 @@ function summarizeTurn(session) {
   let list = null;
   let prevList = null;
   let turnKey = `session@${session?.id ?? 'unknown'}`;
-  let turnStartIndex = floor;
-
-  for (let i = tail - 1; i >= floor; i -= 1) {
+  // 2026-12-18 修（L10）：原来只在尾部 SCAN_WINDOW（5000）事件里找 turn/start；
+  // 一轮超过 5000 事件就找不到，turnKey 退化成 session@id → 跨轮状态不重置。
+  // 现在先不限窗口地往前找最近的 turn/start，再只在这一轮里数工具调用。
+  let turnStartIndex = 0;
+  for (let i = tail - 1; i >= 0; i -= 1) {
     const event = events[i];
-    if (!event) continue;
-    const type = event.type;
-    if (type === 'turn/start') {
+    if (event && event.type === 'turn/start') {
       turnKey = `turn@${event.seq ?? i}`;
       turnStartIndex = i;
       break;
     }
+  }
+
+  for (let i = tail - 1; i > turnStartIndex; i -= 1) {
+    const event = events[i];
+    if (!event) continue;
+    const type = event.type;
     if (type === 'tool/call') {
       toolCalls += 1;
       if (!hasWrite) toolCallsSinceWrite += 1;
@@ -256,7 +261,7 @@ function summarizeTurn(session) {
 
   // 本轮没写过时，从本轮起点继续往前找上一轮的列表。
   if (!hasWrite) {
-    for (let i = turnStartIndex - 1; i >= 0 && i >= turnStartIndex - SCAN_WINDOW; i -= 1) {
+    for (let i = turnStartIndex - 1; i >= 0 && i >= turnStartIndex - 50000; i -= 1) {
       const event = events[i];
       if (!event) continue;
       if (event.type === 'todo/write') {
@@ -275,7 +280,8 @@ function summarizeTurn(session) {
  * 不按 turn 截断：goal 往往是上一轮创建、本轮继续的，本轮内没有 goal/change。
  */
 function goalIsActive(events) {
-  const floor = Math.max(0, events.length - SCAN_WINDOW);
+  // 2026-12-18：goal 可能在很早以前创建；倒扫窗口放大到 10 万事件（原来 5000 会漏）
+  const floor = Math.max(0, events.length - 100000);
   for (let i = events.length - 1; i >= floor; i -= 1) {
     const event = events[i];
     if (event && event.type === 'goal/change' && event.data?.goal?.phase) {
