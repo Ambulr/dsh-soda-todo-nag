@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Todo Nudge",
+    "description": "Todo-list discipline guard: nudges the model after tool results when it stops creating or updating its todo list."
+  }
+}

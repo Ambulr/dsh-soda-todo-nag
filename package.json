@@ -1,16 +1,18 @@
 {
   "name": "dsh-soda-todo-nag",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "type": "module",
   "description": "DSH todo 纪律守卫：模型连续偏离 todo 列表时，在工具结果后注入一条提醒（建表 / 更新 / 收尾）",
   "exports": {
-    ".": "./index.js"
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json"
   },
   "files": [
     "index.js",
     "cordis.patch.yml",
     "README.md",
-    "README.zh.md"
+    "README.zh.md",
+    "locale/*.json"
   ],
   "scripts": {
     "test": "node test.mjs"
